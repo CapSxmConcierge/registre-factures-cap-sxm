@@ -76,6 +76,14 @@ export default async function TgcaPage({
             <dt className="text-slate-700">Base HT totale</dt>
             <dd className="font-mono text-slate-800">{EUR.format(recap.htVente + recap.htHorsVente)}</dd>
           </div>
+          <div className="flex items-center justify-between rounded bg-slate-50 px-2 py-1">
+            <dt className="text-slate-700">TGCA de la vente de matériel (4%)</dt>
+            <dd className="font-mono font-semibold text-slate-800">{EUR.format(recap.tgcaVente)}</dd>
+          </div>
+          <div className="flex items-center justify-between rounded bg-slate-50 px-2 py-1">
+            <dt className="text-slate-700">TGCA hors vente de matériel (prestations + gestion + avoirs, 4%)</dt>
+            <dd className="font-mono font-semibold text-slate-800">{EUR.format(recap.tgcaHorsVente)}</dd>
+          </div>
           <div className="flex items-center justify-between">
             <dt className="text-slate-600">TGCA des factures (4%)</dt>
             <dd className="font-mono text-slate-800">{EUR.format(recap.tgcaFactures)}</dd>

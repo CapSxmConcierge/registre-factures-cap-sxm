@@ -357,6 +357,10 @@ export interface RecapTgcaTrimestre {
   tgcaFactures: number;
   tgcaAvoirs: number;
   tgcaNette: number;
+  /** TGCA de la ligne « vente de matériel » (factures vente_materiel) — demande explicite, 10/10/2026. */
+  tgcaVente: number;
+  /** TGCA de la ligne « hors vente » (factures hors vente + avoirs) = tgcaNette − tgcaVente, donc toujours cohérent. */
+  tgcaHorsVente: number;
   /** (htVente + htHorsVente) * 4%, arrondi — à comparer visuellement à tgcaNette. */
   tgcaCalculee: number;
 }
@@ -400,8 +404,10 @@ export async function getRecapTgcaTrimestre(annee: number, trimestre: 1 | 2 | 3 
   const tgcaAvoirs = Math.round(Number(aRows[0]?.total_tgca ?? 0));
   const tgcaNette = tgcaFactures + tgcaAvoirs;
   const tgcaCalculee = Math.round((htVente + htHorsVente) * 0.04);
+  const tgcaVente = Math.round(Number(fRows.find((r) => r.vente_materiel)?.total_tgca ?? 0));
+  const tgcaHorsVente = tgcaNette - tgcaVente;
 
-  return { htVente, htHorsVente, tgcaFactures, tgcaAvoirs, tgcaNette, tgcaCalculee };
+  return { htVente, htHorsVente, tgcaFactures, tgcaAvoirs, tgcaNette, tgcaVente, tgcaHorsVente, tgcaCalculee };
 }
 
 export interface LigneDetailTrimestre {

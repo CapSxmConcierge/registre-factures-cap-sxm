@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getAvoirs, getAnneesDisponibles } from "@/lib/registre";
+import { getAvoirs, getAnneesDisponibles, getTgcaParTrimestre } from "@/lib/registre";
+import RecapTgcaAnnee from "../RecapTgcaAnnee";
 import AjouterAvoir from "./AjouterAvoir";
 import ImporterAvoirs from "./ImporterAvoirs";
 import TableAvoirs from "./TableAvoirs";
@@ -13,7 +14,7 @@ export default async function AvoirsPage({
   const anneeCourante = new Date().getUTCFullYear();
   const annee = Number(anneeParam) || anneeCourante;
 
-  const [avoirs, annees] = await Promise.all([getAvoirs(annee), getAnneesDisponibles()]);
+  const [avoirs, annees, tgcaTrimestres] = await Promise.all([getAvoirs(annee), getAnneesDisponibles(), getTgcaParTrimestre(annee)]);
 
   return (
     <div>
@@ -31,6 +32,8 @@ export default async function AvoirsPage({
           ))}
         </div>
       </div>
+
+      <RecapTgcaAnnee annee={annee} lignes={tgcaTrimestres} />
 
       <div className="mt-4 flex flex-wrap gap-2">
         <AjouterAvoir />

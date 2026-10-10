@@ -480,3 +480,46 @@ export async function getDetailTrimestre(annee: number, trimestre: 1 | 2 | 3 | 4
   lignes.sort((a, b) => a.date.localeCompare(b.date));
   return lignes;
 }
+
+export interface TgcaParTrimestre {
+  trimestre: 1 | 2 | 3 | 4;
+  /** TGCA des factures « vente de matériel » (au centime). */
+  vente: number;
+  /** TGCA hors vente de matériel = factures hors vente + avoirs (au centime). */
+  horsVente: number;
+}
+
+/**
+ * TGCA de l'année par trimestre, séparée « vente de matériel » / « hors vente
+ * de matériel » — affichée en tête des pages Factures et Avoirs (demande
+ * explicite, 10/10/2026). Mêmes règles que getRecapTgcaTrimestre (factures et
+ * avoirs « concerne TGCA », mêmes planchers de numéro, avoirs ajoutés au hors
+ * vente) mais au centime, sans arrondi à l'euro.
+ */
+export async function getTgcaParTrimestre(annee: number): Promise<TgcaParTrimestre[]> {
+  const resultat: TgcaParTrimestre[] = [];
+  for (const trimestre of [1, 2, 3, 4] as const) {
+    const { debut, fin } = bornesTrimestre(annee, trimestre);
+    const plancherFacture = plancherNumeroTrimestre(annee, trimestre, "facture");
+    const plancherAvoir = plancherNumeroTrimestre(annee, trimestre, "avoir");
+    const { rows: f } = await pool.query<{ vente_materiel: boolean; total_tgca: string }>(
+      `select vente_materiel, coalesce(sum(montant_tgca), 0) as total_tgca
+       from factures
+       where concerne_tgca and date_document >= $1 and date_document < $2
+         and ($3::int is null or numero >= $3)
+       group by vente_materiel`,
+      [debut, fin, plancherFacture]
+    );
+    const { rows: a } = await pool.query<{ total_tgca: string }>(
+      `select coalesce(sum(montant_tgca), 0) as total_tgca
+       from avoirs
+       where concerne_tgca and date_document >= $1 and date_document < $2
+         and ($3::int is null or numero >= $3)`,
+      [debut, fin, plancherAvoir]
+    );
+    const vente = Number(f.find((r) => r.vente_materiel)?.total_tgca ?? 0);
+    const horsVente = Number(f.find((r) => !r.vente_materiel)?.total_tgca ?? 0) + Number(a[0]?.total_tgca ?? 0);
+    resultat.push({ trimestre, vente, horsVente });
+  }
+  return resultat;
+}

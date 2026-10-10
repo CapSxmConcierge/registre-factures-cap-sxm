@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getFactures, getAnneesDisponibles } from "@/lib/registre";
+import { getFactures, getAnneesDisponibles, getTgcaParTrimestre } from "@/lib/registre";
+import RecapTgcaAnnee from "../RecapTgcaAnnee";
 import AjouterFacture from "./AjouterFacture";
 import ImporterFactures from "./ImporterFactures";
 import TableFactures from "./TableFactures";
@@ -13,7 +14,7 @@ export default async function FacturesPage({
   const anneeCourante = new Date().getUTCFullYear();
   const annee = Number(anneeParam) || anneeCourante;
 
-  const [factures, annees] = await Promise.all([getFactures(annee), getAnneesDisponibles()]);
+  const [factures, annees, tgcaTrimestres] = await Promise.all([getFactures(annee), getAnneesDisponibles(), getTgcaParTrimestre(annee)]);
 
   return (
     <div>
@@ -31,6 +32,8 @@ export default async function FacturesPage({
           ))}
         </div>
       </div>
+
+      <RecapTgcaAnnee annee={annee} lignes={tgcaTrimestres} />
 
       <div className="mt-4 flex flex-wrap gap-2">
         <AjouterFacture />

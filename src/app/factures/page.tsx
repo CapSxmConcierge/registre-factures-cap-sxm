@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { getFactures, getAnneesDisponibles, getTgcaParTrimestre } from "@/lib/registre";
+import { getFactures, getAnneesDisponibles, getTgcaParTrimestre, getAlertesSolde, aujourdhuiSaintMartin } from "@/lib/registre";
 import RecapTgcaAnnee from "../RecapTgcaAnnee";
+import AlerteSoldes from "./AlerteSoldes";
 import AjouterFacture from "./AjouterFacture";
 import ImporterFactures from "./ImporterFactures";
 import TableFactures from "./TableFactures";
@@ -14,10 +15,18 @@ export default async function FacturesPage({
   const anneeCourante = new Date().getUTCFullYear();
   const annee = Number(anneeParam) || anneeCourante;
 
-  const [factures, annees, tgcaTrimestres] = await Promise.all([getFactures(annee), getAnneesDisponibles(), getTgcaParTrimestre(annee)]);
+  const aujourdhui = aujourdhuiSaintMartin();
+  const [factures, annees, tgcaTrimestres, alertes] = await Promise.all([
+    getFactures(annee),
+    getAnneesDisponibles(),
+    getTgcaParTrimestre(annee),
+    getAlertesSolde(aujourdhui),
+  ]);
 
   return (
     <div>
+      <AlerteSoldes alertes={alertes} aujourdhui={aujourdhui} />
+
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-900">Factures {annee}</h1>
         <div className="flex gap-2">

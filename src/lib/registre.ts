@@ -29,6 +29,11 @@ export interface Facture {
   /** Chemin local (documents générés par l'Appli Gestion) ou /api/piece-jointe/{id} (pièce jointe manuelle) — voir migration 0049. */
   lien_fichier: string | null;
   created_at: string;
+  /** Facture partiellement encaissée : le solde est à réclamer à `date_solde` (migration 0057, appli-gestion). */
+  partiellement_encaissee: boolean;
+  date_solde: string | null;
+  /** Case « FAIT » de l'alerte du jour — remise à false si la date de solde change. */
+  solde_relance_faite: boolean;
 }
 
 export interface Avoir {
@@ -52,7 +57,8 @@ export async function getFactures(annee: number): Promise<Facture[]> {
   const { rows } = await pool.query<Facture>(
     `select id, annee, numero, numero_suffixe, to_char(date_document, 'YYYY-MM-DD') as date_document,
             vente_materiel, concerne_tgca, destinataire, objet, montant_ttc, montant_ht, montant_tgca,
-            origine, lien_fichier, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS') as created_at
+            origine, lien_fichier, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS') as created_at,
+            partiellement_encaissee, to_char(date_solde, 'YYYY-MM-DD') as date_solde, solde_relance_faite
      from factures where annee = $1 order by numero desc, numero_suffixe desc`,
     [annee]
   );
@@ -91,6 +97,9 @@ export interface AjouterFactureManuelParams {
   concerneTgca: boolean;
   /** Pièce jointe déjà stockée (voir enregistrerPieceJointe) — /api/piece-jointe/{id}. */
   lienFichier?: string | null;
+  /** Facture partiellement encaissée + date à laquelle réclamer le solde (les deux ensemble). */
+  partiellementEncaissee?: boolean;
+  dateSolde?: string | null;
 }
 
 export async function ajouterFactureManuel(params: AjouterFactureManuelParams): Promise<Facture> {
@@ -110,6 +119,11 @@ export async function ajouterFactureManuel(params: AjouterFactureManuelParams): 
   if (params.lienFichier) {
     await pool.query(`update factures set lien_fichier = $1 where id = $2`, [params.lienFichier, facture.id]);
     facture.lien_fichier = params.lienFichier;
+  }
+  if (params.partiellementEncaissee && params.dateSolde) {
+    await pool.query(`update factures set partiellement_encaissee = true, date_solde = $1 where id = $2`, [params.dateSolde, facture.id]);
+    facture.partiellement_encaissee = true;
+    facture.date_solde = params.dateSolde;
   }
   return facture;
 }
@@ -204,6 +218,9 @@ export interface ModifierFactureParams {
   montantHt: number;
   venteMateriel: boolean;
   concerneTgca: boolean;
+  /** Facture partiellement encaissée + date de solde ('YYYY-MM-DD', obligatoire si cochée). */
+  partiellementEncaissee: boolean;
+  dateSolde: string | null;
 }
 
 /** Corrige les champs d'une facture existante — le numéro et l'année ne sont jamais modifiables ici. */
@@ -211,11 +228,16 @@ export async function modifierFacture(params: ModifierFactureParams): Promise<Fa
   const montantTgca = Math.round(params.montantHt * 0.04 * 100) / 100;
   const { rows } = await pool.query<Facture>(
     `update factures set date_document = $2, destinataire = $3, objet = $4, montant_ttc = $5,
-            montant_ht = $6, montant_tgca = $7, vente_materiel = $8, concerne_tgca = $9
+            montant_ht = $6, montant_tgca = $7, vente_materiel = $8, concerne_tgca = $9,
+            partiellement_encaissee = $10, date_solde = $11,
+            -- « FAIT » repart à zéro si la date de solde change ou si la case est décochée puis recochée
+            solde_relance_faite = case when $10::boolean and partiellement_encaissee and date_solde is not distinct from $11::date
+                                       then solde_relance_faite else false end
      where id = $1
      returning id, annee, numero, numero_suffixe, to_char(date_document, 'YYYY-MM-DD') as date_document,
                vente_materiel, concerne_tgca, destinataire, objet, montant_ttc, montant_ht, montant_tgca,
-               origine, lien_fichier, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS') as created_at`,
+               origine, lien_fichier, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS') as created_at,
+               partiellement_encaissee, to_char(date_solde, 'YYYY-MM-DD') as date_solde, solde_relance_faite`,
     [
       params.id,
       params.date,
@@ -226,9 +248,48 @@ export async function modifierFacture(params: ModifierFactureParams): Promise<Fa
       montantTgca,
       params.venteMateriel,
       params.concerneTgca,
+      params.partiellementEncaissee,
+      params.partiellementEncaissee ? params.dateSolde : null,
     ]
   );
   return rows[0];
+}
+
+/** Date du jour à Saint-Martin ('YYYY-MM-DD') — le serveur (Vercel) tourne en UTC, ce qui ferait basculer l'alerte quelques heures trop tôt. */
+export function aujourdhuiSaintMartin(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Marigot", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+export interface AlerteSolde {
+  id: string;
+  annee: number;
+  numero: number;
+  numero_suffixe: string;
+  destinataire: string;
+  objet: string;
+  date_solde: string;
+}
+
+/**
+ * Factures partiellement encaissées dont la date de solde est AUJOURD'HUI ou
+ * DÉJÀ PASSÉE et dont la case « FAIT » n'est pas cochée — toutes années
+ * confondues. Une ligne reste affichée chaque jour tant qu'elle n'est pas
+ * cochée (demande explicite, 18/10/2026).
+ */
+export async function getAlertesSolde(aujourdhui: string = aujourdhuiSaintMartin()): Promise<AlerteSolde[]> {
+  const { rows } = await pool.query<AlerteSolde>(
+    `select id, annee, numero, numero_suffixe, destinataire, objet, to_char(date_solde, 'YYYY-MM-DD') as date_solde
+     from factures
+     where partiellement_encaissee and not solde_relance_faite and date_solde is not null and date_solde <= $1::date
+     order by date_solde asc, annee asc, numero asc`,
+    [aujourdhui]
+  );
+  return rows;
+}
+
+/** Case « FAIT » : le solde a été réclamé, la ligne disparaît de l'alerte. */
+export async function marquerSoldeRelanceFait(id: string): Promise<void> {
+  await pool.query(`update factures set solde_relance_faite = true where id = $1`, [id]);
 }
 
 export interface ModifierAvoirParams {

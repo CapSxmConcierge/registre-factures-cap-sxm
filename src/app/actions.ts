@@ -6,6 +6,7 @@ import {
   ajouterFactureManuel,
   ajouterAvoirManuel,
   modifierFacture,
+  marquerSoldeRelanceFait,
   modifierAvoir,
   importerFacturesManuel,
   importerAvoirsManuel,
@@ -76,6 +77,12 @@ export async function ajouterFactureAction(
     const montants = validerMontants(formData, concerneTgca);
     if (!montants.ok) return montants;
 
+    const partiellementEncaissee = formData.get("partiellementEncaissee") === "on";
+    const dateSolde = String(formData.get("dateSolde") ?? "").trim();
+    if (partiellementEncaissee && !/^\d{4}-\d{2}-\d{2}$/.test(dateSolde)) {
+      return { ok: false, erreur: "Renseigne la date du solde pour une facture partiellement encaissée." };
+    }
+
     const lienFichier = await traiterPieceJointeEventuelle(formData);
     const ligne = await ajouterFactureManuel({
       date: String(formData.get("date")),
@@ -86,6 +93,8 @@ export async function ajouterFactureAction(
       venteMateriel: formData.get("venteMateriel") === "on",
       concerneTgca,
       lienFichier,
+      partiellementEncaissee,
+      dateSolde: partiellementEncaissee ? dateSolde : null,
     });
     revalidatePath("/factures");
     revalidatePath("/tgca");
@@ -127,12 +136,27 @@ export async function modifierFactureAction(
   params: ModifierFactureParams
 ): Promise<{ ok: true } | { ok: false; erreur: string }> {
   try {
+    if (params.partiellementEncaissee && !/^\d{4}-\d{2}-\d{2}$/.test(params.dateSolde ?? "")) {
+      return { ok: false, erreur: "Renseigne la date du solde pour une facture partiellement encaissée." };
+    }
     await modifierFacture(params);
     revalidatePath("/factures");
     revalidatePath("/tgca");
     return { ok: true };
   } catch (err) {
     console.error("Modification de facture échouée :", err);
+    return { ok: false, erreur: err instanceof Error ? err.message : "Échec inattendu." };
+  }
+}
+
+/** Case « FAIT » de l'encart d'alerte en haut de la page Factures. */
+export async function marquerSoldeRelanceFaitAction(id: string): Promise<{ ok: true } | { ok: false; erreur: string }> {
+  try {
+    await marquerSoldeRelanceFait(id);
+    revalidatePath("/factures");
+    return { ok: true };
+  } catch (err) {
+    console.error("Marquage du solde relancé échoué :", err);
     return { ok: false, erreur: err instanceof Error ? err.message : "Échec inattendu." };
   }
 }

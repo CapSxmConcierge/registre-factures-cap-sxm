@@ -37,6 +37,8 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
   const [montantHt, setMontantHt] = useState(String(facture.montant_ht));
   const [venteMateriel, setVenteMateriel] = useState(facture.vente_materiel);
   const [concerneTgca, setConcerneTgca] = useState(facture.concerne_tgca);
+  const [partiel, setPartiel] = useState(facture.partiellement_encaissee);
+  const [dateSolde, setDateSolde] = useState(facture.date_solde ?? "");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
   const router = useRouter();
@@ -49,6 +51,8 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
     setMontantHt(String(facture.montant_ht));
     setVenteMateriel(facture.vente_materiel);
     setConcerneTgca(facture.concerne_tgca);
+    setPartiel(facture.partiellement_encaissee);
+    setDateSolde(facture.date_solde ?? "");
     setErreur(null);
     setEdition(false);
   }
@@ -58,6 +62,10 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
     const ht = Number(montantHt);
     if (!destinataire || !objet || !Number.isFinite(ttc) || !Number.isFinite(ht)) {
       setErreur("Renseigne au moins le destinataire, l'objet et les montants.");
+      return;
+    }
+    if (partiel && !dateSolde) {
+      setErreur("Renseigne la date du solde.");
       return;
     }
     setErreur(null);
@@ -71,6 +79,8 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
         montantHt: ht,
         venteMateriel,
         concerneTgca,
+        partiellementEncaissee: partiel,
+        dateSolde: partiel ? dateSolde : null,
       });
       if (!resultat.ok) {
         setErreur(resultat.erreur);
@@ -89,7 +99,19 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
         <td className="px-3 py-2">{OUI_NON(facture.vente_materiel)}</td>
         <td className="px-3 py-2">{OUI_NON(facture.concerne_tgca)}</td>
         <td className="px-3 py-2">{facture.destinataire}</td>
-        <td className="px-3 py-2">{facture.objet}</td>
+        <td className="px-3 py-2">
+          {facture.objet}
+          {facture.partiellement_encaissee && facture.date_solde && (
+            <span
+              className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-xs font-semibold ${
+                facture.solde_relance_faite ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              {facture.solde_relance_faite ? "✓ Solde réclamé" : "⏳ Partiellement encaissée"} - solde le{" "}
+              {facture.date_solde.split("-").reverse().join("/")}
+            </span>
+          )}
+        </td>
         <td className="px-3 py-2 text-right font-mono">{EUR.format(Number(facture.montant_ttc))}</td>
         <td className="px-3 py-2 text-xs text-slate-400">{origineLabel[facture.origine] ?? facture.origine}</td>
         <td className="px-3 py-2 text-sm">
@@ -136,6 +158,21 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
           onChange={(e) => setObjet(e.target.value)}
           className="w-full rounded border border-slate-300 px-1.5 py-1 text-sm"
         />
+        <label className="mt-2 flex items-center gap-1.5 text-xs text-slate-700">
+          <input type="checkbox" checked={partiel} onChange={(e) => setPartiel(e.target.checked)} />
+          Facture partiellement encaissée
+        </label>
+        {partiel && (
+          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700">
+            Date du solde
+            <input
+              type="date"
+              value={dateSolde}
+              onChange={(e) => setDateSolde(e.target.value)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs"
+            />
+          </label>
+        )}
       </td>
       <td className="px-3 py-2">
         <div className="flex flex-col gap-1">

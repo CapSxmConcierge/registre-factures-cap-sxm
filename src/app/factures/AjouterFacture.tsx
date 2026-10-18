@@ -15,6 +15,8 @@ export default function AjouterFacture() {
   const [montantHt, setMontantHt] = useState("");
   const [venteMateriel, setVenteMateriel] = useState(false);
   const [concerneTgca, setConcerneTgca] = useState(true);
+  const [partiel, setPartiel] = useState(false);
+  const [dateSolde, setDateSolde] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
   const fichierRef = useRef<HTMLInputElement>(null);
@@ -28,6 +30,8 @@ export default function AjouterFacture() {
     setMontantHt("");
     setVenteMateriel(false);
     setConcerneTgca(true);
+    setPartiel(false);
+    setDateSolde("");
     setErreur(null);
     if (fichierRef.current) fichierRef.current.value = "";
   }
@@ -45,6 +49,10 @@ export default function AjouterFacture() {
       setErreur("Montant invalide.");
       return;
     }
+    if (partiel && !dateSolde) {
+      setErreur("Renseigne la date du solde.");
+      return;
+    }
     setErreur(null);
     const formData = new FormData();
     formData.set("date", date);
@@ -54,6 +62,10 @@ export default function AjouterFacture() {
     formData.set("montantHt", montantHt);
     if (venteMateriel) formData.set("venteMateriel", "on");
     if (concerneTgca) formData.set("concerneTgca", "on");
+    if (partiel) {
+      formData.set("partiellementEncaissee", "on");
+      formData.set("dateSolde", dateSolde);
+    }
     const fichier = fichierRef.current?.files?.[0];
     if (fichier) formData.set("fichier", fichier);
 
@@ -161,6 +173,22 @@ export default function AjouterFacture() {
             une facture de séjour)
           </span>
         </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={partiel} onChange={(e) => setPartiel(e.target.checked)} />
+          Facture partiellement encaissée
+          <span className="text-xs text-slate-400">(une alerte te rappellera de réclamer le solde à la date indiquée)</span>
+        </label>
+        {partiel && (
+          <label className="ml-6 flex items-center gap-2 text-sm text-slate-700">
+            Date du solde
+            <input
+              type="date"
+              value={dateSolde}
+              onChange={(e) => setDateSolde(e.target.value)}
+              className="rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+          </label>
+        )}
       </div>
 
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}

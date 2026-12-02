@@ -34,6 +34,8 @@ export interface Facture {
   date_solde: string | null;
   /** Case « FAIT » de l'alerte du jour — remise à false si la date de solde change. */
   solde_relance_faite: boolean;
+  /** Séjour annulé (un avoir a été émis) — migration 0084, appli-gestion : l'Appli Gestion ignore la facture. */
+  sejour_annule: boolean;
 }
 
 export interface Avoir {
@@ -58,7 +60,7 @@ export async function getFactures(annee: number): Promise<Facture[]> {
     `select id, annee, numero, numero_suffixe, to_char(date_document, 'YYYY-MM-DD') as date_document,
             vente_materiel, concerne_tgca, destinataire, objet, montant_ttc, montant_ht, montant_tgca,
             origine, lien_fichier, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS') as created_at,
-            partiellement_encaissee, to_char(date_solde, 'YYYY-MM-DD') as date_solde, solde_relance_faite
+            partiellement_encaissee, to_char(date_solde, 'YYYY-MM-DD') as date_solde, solde_relance_faite, sejour_annule
      from factures where annee = $1 order by numero desc, numero_suffixe desc`,
     [annee]
   );
@@ -100,6 +102,7 @@ export interface AjouterFactureManuelParams {
   /** Facture partiellement encaissée + date à laquelle réclamer le solde (les deux ensemble). */
   partiellementEncaissee?: boolean;
   dateSolde?: string | null;
+  sejourAnnule?: boolean;
 }
 
 export async function ajouterFactureManuel(params: AjouterFactureManuelParams): Promise<Facture> {
@@ -124,6 +127,10 @@ export async function ajouterFactureManuel(params: AjouterFactureManuelParams): 
     await pool.query(`update factures set partiellement_encaissee = true, date_solde = $1 where id = $2`, [params.dateSolde, facture.id]);
     facture.partiellement_encaissee = true;
     facture.date_solde = params.dateSolde;
+  }
+  if (params.sejourAnnule) {
+    await pool.query(`update factures set sejour_annule = true where id = $1`, [facture.id]);
+    facture.sejour_annule = true;
   }
   return facture;
 }
@@ -221,6 +228,7 @@ export interface ModifierFactureParams {
   /** Facture partiellement encaissée + date de solde ('YYYY-MM-DD', obligatoire si cochée). */
   partiellementEncaissee: boolean;
   dateSolde: string | null;
+  sejourAnnule: boolean;
 }
 
 /** Corrige les champs d'une facture existante — le numéro et l'année ne sont jamais modifiables ici. */
@@ -229,7 +237,7 @@ export async function modifierFacture(params: ModifierFactureParams): Promise<Fa
   const { rows } = await pool.query<Facture>(
     `update factures set date_document = $2, destinataire = $3, objet = $4, montant_ttc = $5,
             montant_ht = $6, montant_tgca = $7, vente_materiel = $8, concerne_tgca = $9,
-            partiellement_encaissee = $10, date_solde = $11,
+            partiellement_encaissee = $10, date_solde = $11, sejour_annule = $12,
             -- « FAIT » repart à zéro si la date de solde change ou si la case est décochée puis recochée
             solde_relance_faite = case when $10::boolean and partiellement_encaissee and date_solde is not distinct from $11::date
                                        then solde_relance_faite else false end
@@ -237,7 +245,7 @@ export async function modifierFacture(params: ModifierFactureParams): Promise<Fa
      returning id, annee, numero, numero_suffixe, to_char(date_document, 'YYYY-MM-DD') as date_document,
                vente_materiel, concerne_tgca, destinataire, objet, montant_ttc, montant_ht, montant_tgca,
                origine, lien_fichier, to_char(created_at, 'YYYY-MM-DD"T"HH24:MI:SS') as created_at,
-               partiellement_encaissee, to_char(date_solde, 'YYYY-MM-DD') as date_solde, solde_relance_faite`,
+               partiellement_encaissee, to_char(date_solde, 'YYYY-MM-DD') as date_solde, solde_relance_faite, sejour_annule`,
     [
       params.id,
       params.date,
@@ -250,6 +258,7 @@ export async function modifierFacture(params: ModifierFactureParams): Promise<Fa
       params.concerneTgca,
       params.partiellementEncaissee,
       params.partiellementEncaissee ? params.dateSolde : null,
+      params.sejourAnnule,
     ]
   );
   return rows[0];
@@ -280,7 +289,7 @@ export async function getAlertesSolde(aujourdhui: string = aujourdhuiSaintMartin
   const { rows } = await pool.query<AlerteSolde>(
     `select id, annee, numero, numero_suffixe, destinataire, objet, to_char(date_solde, 'YYYY-MM-DD') as date_solde
      from factures
-     where partiellement_encaissee and not solde_relance_faite and date_solde is not null and date_solde <= $1::date
+     where partiellement_encaissee and not sejour_annule and not solde_relance_faite and date_solde is not null and date_solde <= $1::date
      order by date_solde asc, annee asc, numero asc`,
     [aujourdhui]
   );

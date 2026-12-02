@@ -17,6 +17,7 @@ export default function AjouterFacture() {
   const [concerneTgca, setConcerneTgca] = useState(true);
   const [partiel, setPartiel] = useState(false);
   const [dateSolde, setDateSolde] = useState("");
+  const [annule, setAnnule] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
   const fichierRef = useRef<HTMLInputElement>(null);
@@ -32,6 +33,7 @@ export default function AjouterFacture() {
     setConcerneTgca(true);
     setPartiel(false);
     setDateSolde("");
+    setAnnule(false);
     setErreur(null);
     if (fichierRef.current) fichierRef.current.value = "";
   }
@@ -66,6 +68,7 @@ export default function AjouterFacture() {
       formData.set("partiellementEncaissee", "on");
       formData.set("dateSolde", dateSolde);
     }
+    if (annule) formData.set("sejourAnnule", "on");
     const fichier = fichierRef.current?.files?.[0];
     if (fichier) formData.set("fichier", fichier);
 
@@ -189,6 +192,11 @@ export default function AjouterFacture() {
             />
           </label>
         )}
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={annule} onChange={(e) => setAnnule(e.target.checked)} />
+          Séjour annulé
+          <span className="text-xs text-slate-400">(un avoir a été émis pour annuler ce séjour)</span>
+        </label>
       </div>
 
       {erreur && <p className="mt-2 text-sm text-red-600">{erreur}</p>}

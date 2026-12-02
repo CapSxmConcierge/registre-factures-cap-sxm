@@ -39,6 +39,7 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
   const [concerneTgca, setConcerneTgca] = useState(facture.concerne_tgca);
   const [partiel, setPartiel] = useState(facture.partiellement_encaissee);
   const [dateSolde, setDateSolde] = useState(facture.date_solde ?? "");
+  const [annule, setAnnule] = useState(facture.sejour_annule);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
   const router = useRouter();
@@ -53,6 +54,7 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
     setConcerneTgca(facture.concerne_tgca);
     setPartiel(facture.partiellement_encaissee);
     setDateSolde(facture.date_solde ?? "");
+    setAnnule(facture.sejour_annule);
     setErreur(null);
     setEdition(false);
   }
@@ -81,6 +83,7 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
         concerneTgca,
         partiellementEncaissee: partiel,
         dateSolde: partiel ? dateSolde : null,
+        sejourAnnule: annule,
       });
       if (!resultat.ok) {
         setErreur(resultat.erreur);
@@ -101,6 +104,11 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
         <td className="px-3 py-2">{facture.destinataire}</td>
         <td className="px-3 py-2">
           {facture.objet}
+          {facture.sejour_annule && (
+            <span className="mt-1 block w-fit rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+              ✖ Séjour annulé
+            </span>
+          )}
           {facture.partiellement_encaissee && facture.date_solde && (
             <span
               className={`mt-1 block w-fit rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -161,6 +169,10 @@ export default function LigneFacture({ facture }: { facture: Facture }) {
         <label className="mt-2 flex items-center gap-1.5 text-xs text-slate-700">
           <input type="checkbox" checked={partiel} onChange={(e) => setPartiel(e.target.checked)} />
           Facture partiellement encaissée
+        </label>
+        <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700">
+          <input type="checkbox" checked={annule} onChange={(e) => setAnnule(e.target.checked)} />
+          Séjour annulé
         </label>
         {partiel && (
           <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700">

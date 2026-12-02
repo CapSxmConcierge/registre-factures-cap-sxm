@@ -95,6 +95,7 @@ export async function ajouterFactureAction(
       lienFichier,
       partiellementEncaissee,
       dateSolde: partiellementEncaissee ? dateSolde : null,
+      sejourAnnule: formData.get("sejourAnnule") === "on",
     });
     revalidatePath("/factures");
     revalidatePath("/tgca");

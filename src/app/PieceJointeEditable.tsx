@@ -9,6 +9,9 @@ import {
   supprimerPieceJointeAvoirAction,
 } from "./actions";
 
+/** 4 Mo, comme `serverActions.bodySizeLimit` (next.config.ts) — un peu de marge pour l'enveloppe de la requête. */
+const TAILLE_MAX_OCTETS = 4 * 1024 * 1024 - 64 * 1024;
+
 /** Édition de la pièce jointe d'une ligne (Facture ou Avoir) déjà enregistrée — joindre pour la 1ère fois, remplacer, ou supprimer. Demande explicite, 23/09/2026. */
 export default function PieceJointeEditable({
   id,
@@ -30,13 +33,29 @@ export default function PieceJointeEditable({
 
   function remplacer() {
     const fichier = fichierRef.current?.files?.[0];
-    if (!fichier) return;
+    if (!fichier) {
+      setErreur("Choisis d'abord un fichier (bouton « Choisir un fichier »), puis clique sur Joindre.");
+      return;
+    }
+    // Plafond des envois vers le site (voir next.config.ts) : au-delà, l'envoi échouait sans aucun message.
+    if (fichier.size > TAILLE_MAX_OCTETS) {
+      setErreur(
+        `Fichier trop lourd (${(fichier.size / 1024 / 1024).toFixed(1).replace(".", ",")} Mo) — 4 Mo maximum. Compresse le PDF ou joins une version plus légère.`
+      );
+      return;
+    }
     const formData = new FormData();
     formData.set("id", id);
     formData.set("fichier", fichier);
     setErreur(null);
     startTransition(async () => {
-      const resultat = await remplacerAction(formData);
+      let resultat;
+      try {
+        resultat = await remplacerAction(formData);
+      } catch (err) {
+        setErreur(`Envoi impossible : ${err instanceof Error ? err.message : "erreur inattendue"}.`);
+        return;
+      }
       if (!resultat.ok) {
         setErreur(resultat.erreur);
         return;

@@ -24,6 +24,7 @@ export default function PieceJointeEditable({
 }) {
   const [lien, setLien] = useState(lienFichier);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [succes, setSucces] = useState<string | null>(null);
   const [enCours, startTransition] = useTransition();
   const fichierRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -33,10 +34,7 @@ export default function PieceJointeEditable({
 
   function remplacer() {
     const fichier = fichierRef.current?.files?.[0];
-    if (!fichier) {
-      setErreur("Choisis d'abord un fichier (bouton « Choisir un fichier »), puis clique sur Joindre.");
-      return;
-    }
+    if (!fichier) return; // sélection annulée
     // Plafond des envois vers le site (voir next.config.ts) : au-delà, l'envoi échouait sans aucun message.
     if (fichier.size > TAILLE_MAX_OCTETS) {
       setErreur(
@@ -48,6 +46,7 @@ export default function PieceJointeEditable({
     formData.set("id", id);
     formData.set("fichier", fichier);
     setErreur(null);
+    setSucces(null);
     startTransition(async () => {
       let resultat;
       try {
@@ -61,6 +60,7 @@ export default function PieceJointeEditable({
         return;
       }
       setLien(resultat.lienFichier);
+      setSucces(`✓ ${fichier.name} joint`);
       if (fichierRef.current) fichierRef.current.value = "";
       router.refresh();
     });
@@ -97,16 +97,19 @@ export default function PieceJointeEditable({
       ) : (
         <span className="text-xs text-slate-300">—</span>
       )}
-      <input ref={fichierRef} type="file" accept=".pdf,image/*" disabled={enCours} className="w-40 text-xs" />
+      {/* Envoi DÈS que le fichier est choisi (10/12/2026) : avant, il fallait cliquer « Joindre » ; un clic sur « OK »
+          de la ligne fermait l'édition sans rien joindre, et sans message (factures 245 et 295). */}
+      <input
+        ref={fichierRef}
+        type="file"
+        accept=".pdf,image/*"
+        disabled={enCours}
+        onChange={() => remplacer()}
+        className="w-40 text-xs"
+      />
+      {enCours && <p className="text-xs font-semibold text-amber-600">⏳ Envoi en cours…</p>}
+      {succes && !enCours && <p className="text-xs font-semibold text-emerald-700">{succes}</p>}
       <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={remplacer}
-          disabled={enCours}
-          className="text-xs font-semibold text-blue-600 hover:underline disabled:opacity-50"
-        >
-          {lien ? "Remplacer" : "Joindre"}
-        </button>
         {lien && (
           <button
             type="button"
